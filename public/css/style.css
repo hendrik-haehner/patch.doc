@@ -25,7 +25,9 @@
   --accent-border: rgba(71,114,179,0.45);
   --dot-color: #383838;
   --success: #6fa85c;
+  --success-bg: rgba(111,168,92,0.22);
   --danger: #c4584a;
+  --danger-bg: rgba(196,88,74,0.2);
 }
 
 /* Studio Light — same neutral, reduced language, light variant */
@@ -48,7 +50,9 @@
   --accent-border: rgba(47,93,158,0.4);
   --dot-color: #b4b4b4;
   --success: #4f7a3e;
+  --success-bg: rgba(79,122,62,0.18);
   --danger: #a8402f;
+  --danger-bg: rgba(168,64,47,0.16);
 }
 
 /* Custom — user-edited via the theme editor (see themeeditor.js). Static
@@ -75,7 +79,9 @@
   --accent-border: rgba(71,114,179,0.45);
   --dot-color: #383838;
   --success: #6fa85c;
+  --success-bg: rgba(111,168,92,0.22);
   --danger: #c4584a;
+  --danger-bg: rgba(196,88,74,0.2);
 }
 
 /* adaptive: follow OS color scheme unless manually overridden */
@@ -99,7 +105,9 @@
     --accent-border: rgba(47,93,158,0.4);
     --dot-color: #b4b4b4;
     --success: #4f7a3e;
+    --success-bg: rgba(79,122,62,0.18);
     --danger: #a8402f;
+    --danger-bg: rgba(168,64,47,0.16);
   }
 }
 
@@ -225,6 +233,12 @@ html, body {
 }
 .icon-btn:hover { background: var(--bg2); color: var(--text0); }
 .icon-btn.saved { color: var(--success); border-color: var(--success); }
+/* NAS sync status (see NasSync.updateTopbarButton) — a filled background
+   plus a thicker border, not just a border-color swap: the light theme's
+   --success is a muted, darker green that barely reads as colored at all
+   against the chrome background with only a 0.5px border. */
+.icon-btn.nas-active  { color: var(--success); border-color: var(--success); border-width: 1.5px; background: var(--success-bg); }
+.icon-btn.nas-offline { color: var(--danger);  border-color: var(--danger);  border-width: 1.5px; background: var(--danger-bg); }
 #sidebar-touch-toggle { display: none; } /* only shown in touch mode, see below */
 #sidebar-desktop-toggle { display: flex; } /* hidden in touch mode, see below */
 
