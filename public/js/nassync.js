@@ -207,8 +207,8 @@ const NasSync = (() => {
       if (!entries.length) continue;
       const targetId = localToFinalId.get(local.id);
       const newDir = await ensureManualsDir(targetId);
-      const meta  = await Manuals._readSidecarJSON(`${newDir}/.meta.json`);
-      const links = await Manuals._readSidecarJSON(`${newDir}/.links.json`);
+      const meta  = await Manuals._readMetaFor(newDir);
+      const links = await Manuals._readLinksFor(newDir);
       const already = new Set([
         ...Object.values(meta).map(v => _manualKey({ kind: 'file', name: v.name })),
         ...Object.values(links).map(v => _manualKey({ kind: 'link', name: v.name })),
@@ -231,8 +231,8 @@ const NasSync = (() => {
           metaChanged = true;
         } catch(e) { console.warn('NasSync: could not migrate manual file', fileId, e); }
       }
-      if (metaChanged)  await Manuals._writeSidecarJSON(`${newDir}/.meta.json`, meta);
-      if (linksChanged) await Manuals._writeSidecarJSON(`${newDir}/.links.json`, links);
+      if (metaChanged)  await Manuals._writeSidecarJSON(`${newDir}/manual-meta.json`, meta);
+      if (linksChanged) await Manuals._writeSidecarJSON(`${newDir}/manual-links.json`, links);
     }
   }
 
