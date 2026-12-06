@@ -68,6 +68,16 @@ pub fn run() {
         // to re-pick their NAS folder each time they open the app. Must be
         // registered after the fs plugin.
         .plugin(tauri_plugin_persisted_scope::init())
+        // Desktop auto-update (public/js/updater.js): checks a signed
+        // latest.json published alongside every GitHub Release, downloads
+        // and installs a newer build, then process::relaunch() restarts
+        // into it. Independent of code signing — this has its own
+        // minisign-based signature scheme (see TAURI_SIGNING_PRIVATE_KEY in
+        // the release workflow and plugins.updater.pubkey in
+        // tauri.conf.json), so it works the same whether or not the OS
+        // itself trusts the binary.
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         // opener: a plain <a href target="_blank"> silently does nothing in
         // this webview — Tauri doesn't wire up new-window handling by
         // default, and there's no console error since nothing actually

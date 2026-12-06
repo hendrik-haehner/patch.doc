@@ -86,6 +86,9 @@ const App = {
       if (NasSync.isEnabled() && !Store._nasOffline) {
         Manuals.flushPendingOps().catch(e => console.warn('PATCH.doc: could not flush pending manual ops', e));
       }
+      // Fire-and-forget — never blocks startup, and silently no-ops if
+      // offline or if GitHub can't be reached right now.
+      Updater.checkOnStartup().catch(e => console.warn('PATCH.doc: update check failed', e));
     }
     // Must run before fullRender() — unlike snap (drag-only behavior),
     // panel mode changes what render() actually outputs.

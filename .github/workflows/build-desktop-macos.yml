@@ -182,8 +182,17 @@ jobs:
         working-directory: desktop
         run: npm install
 
+      # TAURI_SIGNING_PRIVATE_KEY(_PASSWORD) make `tauri build` sign the
+      # updater artifacts createUpdaterArtifacts produces (see
+      # tauri.conf.json's bundle config) with Tauri's own minisign-based
+      # scheme — independent of (and unaffected by) this build being
+      # otherwise unsigned for the OS itself. public/js/updater.js's
+      # plugins.updater.pubkey in tauri.conf.json verifies these.
       - name: Build macOS app
         working-directory: desktop
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: npm run build
 
       # Unsigned build — since there's no paid Apple Developer account to
@@ -249,7 +258,24 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ needs.determine-release.outputs.tag }}
-          files: desktop/src-tauri/target/release/bundle/dmg/*.dmg
+          files: |
+            desktop/src-tauri/target/release/bundle/dmg/*.dmg
+            desktop/src-tauri/target/release/bundle/macos/*.app.tar.gz
+
+      # Hands this platform's updater artifact + signature to
+      # publish-updater-manifest (a separate job, so a plain cross-job
+      # file — not just a release upload — is how it gets there) so it can
+      # build one latest.json naming every platform's already-signed
+      # download URL.
+      - name: Upload updater artifact
+        if: needs.determine-release.outputs.should_release == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: updater-darwin-aarch64
+          path: |
+            desktop/src-tauri/target/release/bundle/macos/*.app.tar.gz
+            desktop/src-tauri/target/release/bundle/macos/*.app.tar.gz.sig
+          if-no-files-found: error
 
   # Only runs for an actual release, not on every push-to-main sanity
   # build — Windows CI minutes aren't worth spending on every commit when
@@ -286,6 +312,9 @@ jobs:
 
       - name: Build Windows app
         working-directory: desktop
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: npm run build
 
       - name: Upload build artifacts
@@ -315,6 +344,18 @@ jobs:
           files: |
             desktop/src-tauri/target/release/bundle/msi/*.msi
             desktop/src-tauri/target/release/bundle/nsis/*.exe
+            desktop/src-tauri/target/release/bundle/nsis/*.nsis.zip
+
+      # Same reasoning as the macOS one — hands this platform's signed
+      # updater artifact to publish-updater-manifest.
+      - name: Upload updater artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: updater-windows-x86_64
+          path: |
+            desktop/src-tauri/target/release/bundle/nsis/*.nsis.zip
+            desktop/src-tauri/target/release/bundle/nsis/*.nsis.zip.sig
+          if-no-files-found: error
 
   # Same release-only gating and reasoning as build-windows. Runs on
   # ubuntu-22.04 rather than -latest — Tauri/AppImage bundles link against
@@ -356,6 +397,9 @@ jobs:
 
       - name: Build Linux app
         working-directory: desktop
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: npm run build
 
       - name: Upload build artifacts
@@ -375,3 +419,74 @@ jobs:
           files: |
             desktop/src-tauri/target/release/bundle/deb/*.deb
             desktop/src-tauri/target/release/bundle/appimage/*.AppImage
+            desktop/src-tauri/target/release/bundle/appimage/*.AppImage.tar.gz
+
+      # Same reasoning as the macOS/Windows ones — hands this platform's
+      # signed updater artifact to publish-updater-manifest.
+      - name: Upload updater artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: updater-linux-x86_64
+          path: |
+            desktop/src-tauri/target/release/bundle/appimage/*.AppImage.tar.gz
+            desktop/src-tauri/target/release/bundle/appimage/*.AppImage.tar.gz.sig
+          if-no-files-found: error
+
+  # Waits on all three platform builds, then assembles the one thing the
+  # updater plugin on every user's device actually reads: a single signed
+  # latest.json naming each platform's already-published, already-signed
+  # download URL (see public/js/updater.js + tauri.conf.json's
+  # plugins.updater.endpoints). Each build-* job only produced and attached
+  # its own installer + updater archive; nothing before this point has ever
+  # combined all three platforms' signatures into one manifest.
+  publish-updater-manifest:
+    needs: [determine-release, build-macos, build-windows, build-linux]
+    if: needs.determine-release.outputs.should_release == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download updater artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: updater-*
+          path: updater-artifacts
+          merge-multiple: true
+
+      - name: Build latest.json
+        env:
+          TAG: ${{ needs.determine-release.outputs.tag }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          pub_date="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+
+          darwin_sig="$(cat updater-artifacts/*.app.tar.gz.sig)"
+          darwin_name="$(basename "$(ls updater-artifacts/*.app.tar.gz)")"
+          windows_sig="$(cat updater-artifacts/*.nsis.zip.sig)"
+          windows_name="$(basename "$(ls updater-artifacts/*.nsis.zip)")"
+          linux_sig="$(cat updater-artifacts/*.AppImage.tar.gz.sig)"
+          linux_name="$(basename "$(ls updater-artifacts/*.AppImage.tar.gz)")"
+
+          python3 - "$TAG" "$REPO" "$pub_date" "$darwin_sig" "$darwin_name" "$windows_sig" "$windows_name" "$linux_sig" "$linux_name" <<'PYEOF'
+          import json, sys
+          tag, repo, pub_date, darwin_sig, darwin_name, windows_sig, windows_name, linux_sig, linux_name = sys.argv[1:10]
+          base = f"https://github.com/{repo}/releases/download/{tag}"
+          manifest = {
+              "version": tag,
+              "notes": "",
+              "pub_date": pub_date,
+              "platforms": {
+                  "darwin-aarch64": {"signature": darwin_sig, "url": f"{base}/{darwin_name}"},
+                  "windows-x86_64": {"signature": windows_sig, "url": f"{base}/{windows_name}"},
+                  "linux-x86_64": {"signature": linux_sig, "url": f"{base}/{linux_name}"},
+              },
+          }
+          with open("latest.json", "w") as f:
+              json.dump(manifest, f, indent=2)
+          print(json.dumps(manifest, indent=2))
+          PYEOF
+
+      - name: Attach latest.json to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.determine-release.outputs.tag }}
+          files: latest.json

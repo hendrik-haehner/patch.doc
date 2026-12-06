@@ -31,11 +31,18 @@
   "plugins": {
     "fs": {
       "requireLiteralLeadingDot": false
+    },
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDM4NDE2NjFGM0QyQTgyODQKUldTRWdpbzlIMlpCT0F5U2t1TG5hWUpjeUxQVXV4T1VHa2ZudWRTcE55NkN2TmtlL3Y5RTNkRkEK",
+      "endpoints": [
+        "https://github.com/hendrik-haehner/patch.doc/releases/latest/download/latest.json"
+      ]
     }
   },
   "bundle": {
     "active": true,
     "targets": "all",
+    "createUpdaterArtifacts": true,
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
