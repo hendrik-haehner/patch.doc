@@ -33,7 +33,7 @@
       "requireLiteralLeadingDot": false
     },
     "updater": {
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDM4NDE2NjFGM0QyQTgyODQKUldTRWdpbzlIMlpCT0F5U2t1TG5hWUpjeUxQVXV4T1VHa2ZudWRTcE55NkN2TmtlL3Y5RTNkRkEK",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEQ3QUQ2RjkxRkQ1N0M2M0EKUldRNnhsZjlrVyt0MTYwTTd2dkZKeklnRUlrakl1Q0Q4cWEyQm5VQUU0eDdLSnc5bUorT3F0cTkK",
       "endpoints": [
         "https://github.com/hendrik-haehner/patch.doc/releases/latest/download/latest.json"
       ]
