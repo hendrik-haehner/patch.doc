@@ -128,6 +128,41 @@ Patches made in the browser or desktop version can be moved into a self-hosted i
 
 ## Installation
 
+There are two ways to get the container running: build it yourself from a clone of this repo, or point `docker-compose.yml` at the prebuilt image CI publishes on every push to `main`. The prebuilt image is the simpler option if you're running this through a NAS's own Docker GUI (see [Synology NAS](#synology-nas) below) — no git, no SSH, no local build step.
+
+### Option A — prebuilt image (recommended, no git/SSH needed)
+
+Create a folder for this anywhere on your server/NAS, and inside it a `docker-compose.yml`:
+
+```yaml
+services:
+  patchdoc:
+    image: ghcr.io/hendrik-haehner/patch.doc:latest
+    ports:
+      - "3000:3000"
+    volumes:
+      - /your/data/path:/data
+    restart: unless-stopped
+    environment:
+      - PORT=3000
+      - DATA_DIR=/data
+      - SESSION_SECRET=change-this-to-a-random-string
+      - PATCHDOC_USERS=alice:password1,bob:password2
+```
+
+Then:
+
+```bash
+docker compose pull
+docker compose up -d
+```
+
+**`PATCHDOC_USERS`** — comma-separated list of `username:password` pairs. The first user is automatically admin.
+
+**`SESSION_SECRET`** — any long random string, used to sign session cookies. Change this before deploying — don't commit your real value to git.
+
+### Option B — clone and build locally
+
 ### 1. Clone the repository
 
 ```bash
@@ -222,13 +257,24 @@ New users from the environment variable are added automatically on startup. Exis
 
 ## Updating
 
+**Prebuilt image** (Option A):
+
+```bash
+docker compose pull
+docker compose up -d
+```
+
+Or, on a Synology NAS, click **Update** on the project in **Container Manager** — same effect, no terminal needed.
+
+**Built from a clone** (Option B):
+
 ```bash
 git pull
 docker compose build --no-cache
 docker compose up -d
 ```
 
-Your data in `/data` is unaffected by updates.
+Your data in `/data` is unaffected either way.
 
 ---
 
@@ -264,7 +310,11 @@ Make sure to set `client_max_body_size` high enough for PDF and media uploads.
 
 ## Synology NAS
 
-On a Synology NAS, use the built-in reverse proxy under:
+**Running it via Container Manager**: use the prebuilt image (Option A above) — Container Manager can't build a Dockerfile itself, only run images. In Container Manager, go to **Project → Create**, choose **Create docker-compose.yml**, and paste in the Option A compose file (with your own `/data` path and users). Once created, the project shows up like any other — start/stop it, view logs, and check for a newer image from there.
+
+**Updating**: open the project in Container Manager and click **Action → Update**, or **Build** again after it detects a newer image — no SSH session needed. Container Manager only detects an update because the image lives in a registry (`ghcr.io/...`); a project built from `build: .` has no registry image to compare against and will never show one.
+
+For HTTPS, use the built-in reverse proxy under:
 
 **DSM → Control Panel → Login Portal → Advanced → Reverse Proxy**
 

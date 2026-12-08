@@ -1,0 +1,57 @@
+name: Publish server image
+
+# Builds and pushes the self-hosted server as a ready-to-run Docker image
+# to GitHub Container Registry on every push to main that touches it —
+# so a Synology Container Manager "Project" (or any plain `docker compose`
+# setup) pointed at ghcr.io/<repo>:latest sees a real new-version check,
+# and updating is "pull/recreate" in the Container Manager UI instead of
+# requiring git+SSH on the NAS. docker-compose.yml's own `image:` line
+# (not `build: .`) is what makes this the thing actually deployed.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'server.js'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'public/**'
+      - 'Dockerfile'
+      - '.github/workflows/publish-server-image.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build-and-push:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/metadata-action@v5
+        id: meta
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=raw,value=latest
+            type=sha,prefix=,format=short
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

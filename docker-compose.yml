@@ -1,6 +1,6 @@
 services:
   patchdoc:
-    build: .
+    image: ghcr.io/hendrik-haehner/patch.doc:latest
     ports:
       - "3000:3000"
     volumes:
