@@ -501,6 +501,9 @@ const NasSync = (() => {
         await writeModules({ modules: merged.modules, nextModuleId: merged.nextModuleId });
       }
 
+      const remappedLocalPatches = _remapPatchModuleIds(localState.patches, merged.idMap);
+      let finalPatches, finalActivePatchId, finalNextPatchNum, finalVersion;
+
       if (!existingState) {
         // A module the merge just matched onto an existing NAS module (or
         // renumbered to dodge an id collision) needs every local patch
@@ -509,13 +512,37 @@ const NasSync = (() => {
         // again but for placed modules instead of manuals.
         await writeState({
           version: localState.version,
-          patches: _remapPatchModuleIds(localState.patches, merged.idMap),
+          patches: remappedLocalPatches,
           activePatchId: localState.activePatchId, nextPatchNum: localState.nextPatchNum,
         });
+        finalPatches = remappedLocalPatches;
+        finalActivePatchId = localState.activePatchId;
+        finalNextPatchNum = localState.nextPatchNum;
+        finalVersion = localState.version;
+      } else {
+        // This NAS root already has patches under this username — from a
+        // previous sync (possibly on a different device), or from THIS
+        // device after its own NAS pointer got lost (see the "forgets the
+        // path" bug) and it kept working locally in the meantime. Adopting
+        // the NAS copy wholesale used to silently discard any patch
+        // created locally during that gap — confirmed as a real,
+        // reproducible data-loss bug, not a hypothetical one. Union them
+        // instead with the same per-patch newer-wins merge every later
+        // sync already applies via reconcile()/_reconcileList, so neither
+        // side's patches just vanish.
+        const { list, needsWrite } = await _reconcileList(
+          'patch', remappedLocalPatches, existingState.patches, p => p.title || 'Untitled patch'
+        );
+        finalPatches = list;
+        finalVersion = existingState.version;
+        finalNextPatchNum = Math.max(Number(existingState.nextPatchNum) || 1, Number(localState.nextPatchNum) || 0);
+        finalActivePatchId = existingState.activePatchId && finalPatches.some(p => p.id === existingState.activePatchId)
+          ? existingState.activePatchId
+          : (finalPatches[0] && finalPatches[0].id) || existingState.activePatchId;
+        if (needsWrite || finalNextPatchNum !== existingState.nextPatchNum || finalActivePatchId !== existingState.activePatchId) {
+          await writeState({ version: finalVersion, patches: finalPatches, activePatchId: finalActivePatchId, nextPatchNum: finalNextPatchNum });
+        }
       }
-      // else: this NAS root already has patches under this username —
-      // those stay authoritative (see _mergeModuleLibraries above for why
-      // patches, unlike the module library just above, aren't merged).
 
       if (!existingState) await _migrateLocalFiles(localState);
       await _migrateManualsToShared(localState.modules, merged.localToFinalId);
@@ -527,18 +554,14 @@ const NasSync = (() => {
       // the user to tell the two apart short of restarting the app.
       if (typeof Manuals !== 'undefined') Manuals._cache = {};
 
-      // Adopt what was just established directly, rather than a generic
-      // Store.loadFromServer() — that would run reconcile() too, which
-      // assumes local and NAS ids already line up (true from the *next*
-      // sync onward) and would just redo, poorly, the name+maker merge
-      // this function already did above.
-      const finalState = existingState || {
-        version: localState.version,
-        patches: _remapPatchModuleIds(localState.patches, merged.idMap),
-        activePatchId: localState.activePatchId, nextPatchNum: localState.nextPatchNum,
+      const finalState = {
+        version: finalVersion,
+        patches: finalPatches,
+        activePatchId: finalActivePatchId,
+        nextPatchNum: finalNextPatchNum,
+        modules: merged.modules,
+        nextModuleId: merged.nextModuleId,
       };
-      finalState.modules = merged.modules;
-      finalState.nextModuleId = merged.nextModuleId;
       Store._adoptNasState(finalState);
       markSynced('patch', finalState.patches.map(p => p.id));
       markSynced('module', finalState.modules.map(m => m.id));
