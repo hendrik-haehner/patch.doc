@@ -36,6 +36,50 @@ const NasSync = (() => {
     return typeof IO !== 'undefined' && IO.isTauri() && !!root() && !!username();
   }
 
+  // localStorage/WebView storage is the normal, synchronous source of
+  // truth for root()/username()/isEnabled() everywhere in this app — but
+  // confirmed on a real device: it can go missing entirely (root/username
+  // both empty, "not active", with no deactivate() ever called) after an
+  // app update, almost certainly because this build is unsigned and macOS
+  // doesn't treat an ad-hoc-signed .app the auto-updater just replaced as
+  // "the same app" for WebKit's per-origin storage the way a properly
+  // signed/notarized one would be. A plain file under $APPDATA doesn't
+  // have that problem — everything else this app persists there (manuals
+  // cache, media, local_data_dir) has survived every update this whole
+  // session without issue — so activate()/deactivate() mirror root+
+  // username there too, and restoreFromDiskIfNeeded() (called once at
+  // startup, before anything else reads isEnabled()) repairs localStorage
+  // from that backup if it's unexpectedly empty.
+  async function _configDir() {
+    return await window.__TAURI__.core.invoke('local_data_dir', { category: 'config', id: 'nas-sync' });
+  }
+  async function _backupConfigToDisk(rootPath, user) {
+    try {
+      const dir = await _configDir();
+      await window.__TAURI__.fs.writeTextFile(`${dir}/nas_sync_config.json`, JSON.stringify({ root: rootPath, username: user }));
+    } catch(e) { console.warn('NasSync: could not back up config to disk', e); }
+  }
+  async function _clearConfigBackup() {
+    try {
+      const dir = await _configDir();
+      await window.__TAURI__.fs.remove(`${dir}/nas_sync_config.json`);
+    } catch(e) { /* nothing to clear, or already gone — fine either way */ }
+  }
+  async function restoreFromDiskIfNeeded() {
+    if (typeof IO === 'undefined' || !IO.isTauri()) return;
+    if (root() && username()) return; // localStorage already has it — nothing to repair
+    try {
+      const dir = await _configDir();
+      const path = `${dir}/nas_sync_config.json`;
+      if (!(await window.__TAURI__.fs.exists(path))) return;
+      const saved = JSON.parse(await window.__TAURI__.fs.readTextFile(path));
+      if (saved && saved.root && saved.username) {
+        try { localStorage.setItem(ROOT_KEY, saved.root); localStorage.setItem(USER_KEY, saved.username); } catch(e) {}
+        console.warn('PATCH.doc: NAS sync config was missing from local storage — restored from disk backup');
+      }
+    } catch(e) { console.warn('NasSync: could not check disk backup for config', e); }
+  }
+
   function _join(...parts) { return parts.filter(Boolean).join('/'); }
   function statePath()          { return _join(root(), 'users', username(), 'state.json'); }
   function modulesPath()        { return _join(root(), 'modules.json'); }
@@ -477,6 +521,7 @@ const NasSync = (() => {
 
     _setStatus('connecting…', '');
     try { localStorage.setItem(ROOT_KEY, rootPath); localStorage.setItem(USER_KEY, user); } catch(e) {}
+    _backupConfigToDisk(rootPath, user); // fire-and-forget — see restoreFromDiskIfNeeded
     _stateMtime.current = null;
     _modulesMtime.current = null;
 
@@ -573,6 +618,7 @@ const NasSync = (() => {
       console.error('NasSync activation failed:', err);
       _setStatus('failed: ' + (err.message || err), 'err');
       try { localStorage.removeItem(ROOT_KEY); localStorage.removeItem(USER_KEY); } catch(e) {}
+      _clearConfigBackup();
       updateTopbarButton();
     }
   }
@@ -582,6 +628,7 @@ const NasSync = (() => {
   // last had before NAS sync was turned on.
   async function deactivate() {
     try { localStorage.removeItem(ROOT_KEY); localStorage.removeItem(USER_KEY); } catch(e) {}
+    _clearConfigBackup();
     _stateMtime.current = null;
     _modulesMtime.current = null;
     if (typeof Manuals !== 'undefined') Manuals._cache = {}; // see activate() for why
@@ -623,7 +670,7 @@ const NasSync = (() => {
     statePath, modulesPath, mediaDir, manualsDir, ensureMediaDir, ensureManualsDir,
     readState, readModules, writeState, writeModules,
     open, close, chooseFolder, activate, deactivate, updateTopbarButton,
-    markDeleted, markSynced, reconcile, startOfflineRetry,
+    markDeleted, markSynced, reconcile, startOfflineRetry, restoreFromDiskIfNeeded,
     _mergeModuleLibraries, // exposed for tests only
   };
 })();

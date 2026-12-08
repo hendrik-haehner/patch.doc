@@ -49,6 +49,13 @@ const App = {
   async init() {
     // Browser-only build (GitHub Pages) — hide links to server-only routes
     if (window.PATCHDOC_STATIC) document.documentElement.setAttribute('data-static-mode', '1');
+    // Must run before Store.loadFromServer() — that call's very first
+    // decision (_nasActive()) reads NasSync.isEnabled(), which depends on
+    // localStorage having root+username already. See restoreFromDiskIfNeeded
+    // for why this repair step exists at all.
+    if (typeof NasSync !== 'undefined') {
+      await NasSync.restoreFromDiskIfNeeded().catch(e => console.warn('PATCH.doc: NAS sync config restore check failed', e));
+    }
     // Show loading indicator
     document.body.style.opacity = '0.4';
     try {
