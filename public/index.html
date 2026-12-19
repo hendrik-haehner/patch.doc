@@ -79,6 +79,9 @@
       <button class="icon-btn touch-only-btn" onclick="GlobalSearch.open()" title="Suche" aria-label="Suche">
         <i class="ti ti-search" aria-hidden="true"></i>
       </button>
+      <button class="icon-btn touch-only-btn server-only" id="server-status-btn" onclick="App.setStatus(Store._serverOffline ? 'server offline — changes are not being saved until this reconnects' : 'server connected')" title="Server" aria-label="Server-Status">
+        <i class="ti ti-server-2" aria-hidden="true"></i>
+      </button>
       <button class="icon-btn touch-only-btn" id="touch-menu-btn" onclick="App.toggleTouchMenu()" title="Menu" aria-label="Menu">
         <i class="ti ti-dots-vertical" aria-hidden="true"></i>
       </button>

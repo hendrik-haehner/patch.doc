@@ -7801,6 +7801,37 @@ const Store = {
     return typeof NasSync !== 'undefined' && NasSync.isEnabled();
   },
 
+  // True only for the plain self-hosted-server mode (not NAS sync, not the
+  // static browser/PWA build, which has no server to be reachable or not).
+  // Backs the connection-status indicator in the touch/mobile topbar (see
+  // App.updateServerStatusIcon) — there was previously no persistent,
+  // always-visible sign of server connectivity on a phone: the save
+  // indicator only flashes for ~2s per save and even that sits inside the
+  // collapsed hamburger menu rather than the always-shown topbar row.
+  _serverActive() {
+    return !window.PATCHDOC_STATIC && !this._nasActive();
+  },
+
+  // Mirrors NasSync.startOfflineRetry() for plain server mode — while a
+  // save/load has failed, periodically re-check reachability so the
+  // indicator (and a stuck "offline" state generally) recovers on its own
+  // once the server comes back, instead of only updating on the next
+  // save attempt.
+  _serverRetryTimer: null,
+  startServerOfflineRetry() {
+    if (this._serverRetryTimer) clearInterval(this._serverRetryTimer);
+    this._serverRetryTimer = setInterval(async () => {
+      if (!this._serverActive() || !this._serverOffline) return;
+      try {
+        const res = await fetch('/api/me', { cache: 'no-store' });
+        if (res.ok) {
+          this._serverOffline = false;
+          if (typeof App !== 'undefined') App.updateServerStatusIcon();
+        }
+      } catch(e) { /* still unreachable — try again next tick */ }
+    }, 30000);
+  },
+
   // The device's own durable copy — written on every save *regardless* of
   // whether NAS sync is active, so the app still has something to show
   // (and keep working against) the next time it starts with no NAS
@@ -7971,9 +8002,11 @@ const Store = {
         }
       } catch(e) {}
 
+      this._serverOffline = false;
     } catch(e) {
       console.warn('Could not load state from server:', e);
       this._loadFailed = true;
+      this._serverOffline = true;
       if (!this._state) this._state = defaultState();
     }
     this._ensureAtLeastOnePatch();
@@ -8073,11 +8106,15 @@ const Store = {
       if (!res.ok) throw new Error('HTTP ' + res.status);
       this._loadFailed = false;
       this._loadedFromServer = true;
+      this._serverOffline = false;
       this._showSaveIndicator(true);
+      if (typeof App !== 'undefined') App.updateServerStatusIcon();
     } catch(e) {
       if (e.name === 'AbortError') return;
       console.error('Could not save to server:', e);
+      this._serverOffline = true;
       this._showSaveIndicator(false);
+      if (typeof App !== 'undefined') App.updateServerStatusIcon();
     }
   },
 

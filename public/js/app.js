@@ -97,6 +97,16 @@ const App = {
       // offline or if GitHub can't be reached right now.
       Updater.checkOnStartup().catch(e => console.warn('PATCH.doc: update check failed', e));
     }
+    if (Store._serverActive()) {
+      this.updateServerStatusIcon();
+      Store.startServerOfflineRetry();
+    } else {
+      // NAS sync (Tauri) already has its own, separate indicator
+      // (nas-sync-btn) — this one would otherwise show as a plain,
+      // meaningless gray icon on a touchscreen Tauri device.
+      const serverBtn = document.getElementById('server-status-btn');
+      if (serverBtn) serverBtn.style.display = 'none';
+    }
     // Must run before fullRender() — unlike snap (drag-only behavior),
     // panel mode changes what render() actually outputs.
     Patch.initPanelMode();
@@ -141,6 +151,22 @@ const App = {
       console.log(`Cleaned up ${fixed} module(s) with an accidental black color.`);
       this.setStatus(`cleaned up ${fixed} module color${fixed !== 1 ? 's' : ''}`);
     }
+  },
+
+  // Colors #server-status-btn (touch/mobile topbar only — desktop width
+  // already has the transient save-indicator-desktop flash in its
+  // always-visible topbar row; on a phone that flash sits inside the
+  // collapsed hamburger menu and clears after ~2s, so there was
+  // previously no way to tell "is this reachable right now" at a glance).
+  // Mirrors NasSync.updateTopbarButton()'s styling exactly (.status-active/
+  // .status-offline classes), just driven by Store._serverOffline instead.
+  updateServerStatusIcon() {
+    const btn = document.getElementById('server-status-btn');
+    if (!btn) return;
+    const offline = !!Store._serverOffline;
+    btn.classList.toggle('status-active', !offline);
+    btn.classList.toggle('status-offline', offline);
+    btn.title = offline ? 'Server (offline — changes are not being saved until this reconnects)' : 'Server (connected)';
   },
 
 

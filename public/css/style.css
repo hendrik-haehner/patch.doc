@@ -233,12 +233,14 @@ html, body {
 }
 .icon-btn:hover { background: var(--bg2); color: var(--text0); }
 .icon-btn.saved { color: var(--success); border-color: var(--success); }
-/* NAS sync status (see NasSync.updateTopbarButton) — a filled background
-   plus a thicker border, not just a border-color swap: the light theme's
-   --success is a muted, darker green that barely reads as colored at all
-   against the chrome background with only a 0.5px border. */
-.icon-btn.nas-active  { color: var(--success); border-color: var(--success); border-width: 1.5px; background: var(--success-bg); }
-.icon-btn.nas-offline { color: var(--danger);  border-color: var(--danger);  border-width: 1.5px; background: var(--danger-bg); }
+/* Generic connection-status styling, shared by NasSync.updateTopbarButton
+   (Tauri desktop) and App.updateServerStatusIcon (plain server mode,
+   touch/mobile topbar) — a filled background plus a thicker border, not
+   just a border-color swap: the light theme's --success is a muted,
+   darker green that barely reads as colored at all against the chrome
+   background with only a 0.5px border. */
+.icon-btn.status-active  { color: var(--success); border-color: var(--success); border-width: 1.5px; background: var(--success-bg); }
+.icon-btn.status-offline { color: var(--danger);  border-color: var(--danger);  border-width: 1.5px; background: var(--danger-bg); }
 #sidebar-touch-toggle { display: none; } /* only shown in touch mode, see below */
 #sidebar-desktop-toggle { display: flex; } /* hidden in touch mode, see below */
 

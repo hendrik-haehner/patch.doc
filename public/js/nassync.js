@@ -480,13 +480,13 @@ const NasSync = (() => {
     if (!btn) return;
     const active  = isEnabled();
     const offline = active && !!(typeof Store !== 'undefined' && Store._nasOffline);
-    // A filled background + thicker border (see .icon-btn.nas-active/
-    // .icon-btn.nas-offline), not just a thin border-color swap — the
+    // A filled background + thicker border (see .icon-btn.status-active/
+    // .icon-btn.status-offline), not just a thin border-color swap — the
     // light theme's --success is a muted, darker green that a 0.5px
     // border alone barely reads as colored at all against the chrome
     // background, confirmed from a real screenshot.
-    btn.classList.toggle('nas-active', active && !offline);
-    btn.classList.toggle('nas-offline', offline);
+    btn.classList.toggle('status-active', active && !offline);
+    btn.classList.toggle('status-offline', offline);
     btn.title = offline ? 'NAS sync (offline — using local copy, will sync when reachable)'
       : active ? 'NAS sync (active)' : 'NAS sync';
   }
