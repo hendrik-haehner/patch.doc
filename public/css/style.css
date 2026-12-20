@@ -2160,7 +2160,7 @@ audio::-webkit-media-controls-panel { background: var(--bg2); }
 /* Touch dropdown menu panel */
 #touch-menu-dropdown {
   position: fixed;
-  top: 0; right: 0;
+  top: env(safe-area-inset-top); right: 0;
   width: 220px;
   background: var(--bg1);
   border: 0.5px solid var(--border2);
