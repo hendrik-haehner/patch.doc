@@ -2191,10 +2191,24 @@ audio::-webkit-media-controls-panel { background: var(--bg2); }
   gap: 8px; padding: 8px 10px;
   font-size: 13px; border-radius: 6px;
 }
+/* Logout keeps the same bordered-box look .icon-btn had — the border/
+   background live on this row now (not the link) so the version label
+   can sit at the row's right edge, inside the same box, instead of the
+   link stretching to fill it the way a lone flex-column child would. */
 .touch-menu-logout-row {
-  display: flex; align-items: center; gap: 10px;
-  margin-left: 10px; /* nudges Logout a bit right of save/username above it */
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 10px;
+  margin-left: 10px; /* nudges the whole box right of save/username above it */
+  border: 0.5px solid var(--border2); border-radius: var(--radius);
+  padding: 8px 10px;
+  transition: background 0.15s;
 }
+.touch-menu-logout-row:hover { background: var(--bg2); }
+.touch-menu-logout-link {
+  display: flex; align-items: center; gap: 8px;
+  color: var(--text1); font-size: 13px;
+}
+.touch-menu-logout-row:hover .touch-menu-logout-link { color: var(--text0); }
 
 /* ── Performance marks ─────────────────────────────────────────────────────── */
 .perf-label {
