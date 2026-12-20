@@ -8,3 +8,17 @@ services:
     restart: unless-stopped
     env_file:
       - .env
+
+  # Checks ghcr.io hourly for a newer patchdoc image and, if one exists,
+  # pulls + recreates just that container — no manual `docker pull` / NAS
+  # terminal needed anymore. Scoped to only "patchdoc" (the positional arg
+  # below) so it never touches any other container on this NAS, even
+  # though it needs the Docker socket to restart containers at all.
+  watchtower:
+    image: containrrr/watchtower
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    environment:
+      - WATCHTOWER_CLEANUP=true
+    command: --interval 3600 patchdoc
+    restart: unless-stopped

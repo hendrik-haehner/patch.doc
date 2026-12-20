@@ -161,6 +161,21 @@ docker compose up -d
 
 **`SESSION_SECRET`** — any long random string, used to sign session cookies. Change this before deploying — don't commit your real value to git.
 
+**Auto-updating** (optional): add [Watchtower](https://containrrr.dev/watchtower/) as a second service to check for and apply new images automatically — no more manual `docker compose pull` (which some bundled Docker Compose versions, e.g. on Synology, can silently skip for an `image:`-based service):
+
+```yaml
+  watchtower:
+    image: containrrr/watchtower
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    environment:
+      - WATCHTOWER_CLEANUP=true
+    command: --interval 3600 patchdoc
+    restart: unless-stopped
+```
+
+The `patchdoc` argument scopes it to only that container — it won't touch anything else running on the same host, even though it needs the Docker socket to restart containers at all. `--interval 3600` checks hourly; your data in `/data` is untouched by any update either way.
+
 ### Option B — clone and build locally
 
 ### 1. Clone the repository
@@ -263,6 +278,8 @@ New users from the environment variable are added automatically on startup. Exis
 docker compose pull
 docker compose up -d
 ```
+
+If `docker compose pull` reports nothing to pull even though a newer image exists (seen on at least one Synology-bundled Compose version), pull it directly instead: `docker pull ghcr.io/hendrik-haehner/patch.doc:latest && docker compose up -d`. Or skip manual updates entirely with the [Watchtower addition](#option-a--prebuilt-image-recommended-no-gitssh-needed) above — it does exactly this on a schedule.
 
 Or, on a Synology NAS, click **Update** on the project in **Container Manager** — same effect, no terminal needed.
 
