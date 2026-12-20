@@ -74,6 +74,11 @@ const App = {
     // Show app version in topbar (synced by the release workflow, see version.js)
     const versionEl = document.getElementById('topbar-version');
     if (versionEl && typeof APP_VERSION !== 'undefined' && APP_VERSION) versionEl.textContent = 'v' + APP_VERSION;
+    // Same version readout, next to Logout in the touch hamburger menu —
+    // #topbar-version itself is hidden there (buried in the main topbar
+    // row, not the dropdown).
+    const versionElTouch = document.getElementById('topbar-version-touch');
+    if (versionElTouch && typeof APP_VERSION !== 'undefined' && APP_VERSION) versionElTouch.textContent = 'v' + APP_VERSION;
     // Show admin link for admins
     if (Store.isAdmin) {
       document.querySelectorAll('.admin-link').forEach(el => el.style.display = 'flex');
