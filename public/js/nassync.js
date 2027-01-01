@@ -537,6 +537,16 @@ const NasSync = (() => {
       const existingState   = await readState();
       const existingModules = await readModules();
 
+      // Same "don't trust an implausible read" defense reconcile() already
+      // applies on every regular sync (see _assertPlausible) — activate()
+      // used to skip it entirely, so a flaky/disconnected mount that
+      // answers with a technically-valid but wrong-looking state (e.g. a
+      // different or stale path) could get adopted as ground truth here and
+      // silently drop every patch this device had already synced before,
+      // confirmed as a real, reproducible data-loss bug, not hypothetical.
+      if (existingState) _assertPlausible('patch', localState.patches, existingState.patches || []);
+      if (existingModules) _assertPlausible('module', localState.modules, existingModules.modules || []);
+
       const merged = _mergeModuleLibraries(
         localState.modules,
         (existingModules && existingModules.modules) || [],
