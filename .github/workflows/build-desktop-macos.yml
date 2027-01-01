@@ -15,6 +15,20 @@ on:
         description: 'Version to tag and release — leave empty to auto-bump the last release''s patch version'
         required: false
         type: string
+      platforms:
+        description: 'Which platforms to build this run'
+        required: false
+        type: choice
+        options: ['macos-only', 'winlinux-only', 'all']
+        default: 'macos-only'
+      existing_tag:
+        description: 'winlinux-only: the existing release tag to attach Windows/Linux to (e.g. v1.3.38) — leave empty otherwise'
+        required: false
+        type: string
+      macos_run_id:
+        description: 'winlinux-only: run ID of the macos-only build that release was cut from, to pull its updater signature from'
+        required: false
+        type: string
 
 # Needed by the version-bump commit/tag push in determine-release, and by
 # the release-asset uploads in the two build jobs.
@@ -38,19 +52,26 @@ jobs:
           fetch-depth: 0 # full history/tags — needed to find the latest release tag to bump
 
       # Figures out whether this run should end in a GitHub Release, and
-      # under which tag. Three cases: a tag push (release under that tag),
-      # a manual dispatch with an explicit version (release under that),
-      # or a manual dispatch with no version — auto-bumps the patch number
-      # of the latest vX.Y.Z release tag (falling back to whatever's
-      # currently in desktop/package.json if there's no release yet). A
-      # plain push to main (CI's own "does it still build" check, not a
-      # manual run) never releases, only builds the macOS artifact below.
+      # under which tag. Four cases: a tag push (release under that tag), a
+      # manual "winlinux-only" follow-up dispatch (release under the given
+      # existing_tag — Windows/Linux attaching to a release a prior
+      # macos-only dispatch already cut, never a new version), a manual
+      # dispatch with an explicit version (release under that), or a manual
+      # dispatch with no version — auto-bumps the patch number of the
+      # latest vX.Y.Z release tag (falling back to whatever's currently in
+      # desktop/package.json if there's no release yet). A plain push to
+      # main (CI's own "does it still build" check, not a manual run) never
+      # releases, only builds the macOS artifact below.
       - name: Determine release tag
         id: release
         run: |
           set -euo pipefail
           if [[ "${{ github.ref_type }}" == "tag" ]]; then
             echo "tag=${{ github.ref_name }}" >> "$GITHUB_OUTPUT"
+            echo "should_release=true" >> "$GITHUB_OUTPUT"
+          elif [[ "${{ inputs.platforms }}" == "winlinux-only" ]]; then
+            raw="${{ inputs.existing_tag }}"
+            echo "tag=v${raw#v}" >> "$GITHUB_OUTPUT"
             echo "should_release=true" >> "$GITHUB_OUTPUT"
           elif [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
             if [[ -n "${{ inputs.version }}" ]]; then
@@ -79,9 +100,11 @@ jobs:
       # version never drifts behind what's actually been released and
       # nobody ever has to hand-edit three files to cut one. Skipped for a
       # tag push — that path is for tagging manually, and whoever did that
-      # is responsible for the version themselves.
+      # is responsible for the version themselves. Also skipped for a
+      # winlinux-only follow-up dispatch — that release's version was
+      # already synced by the macos-only dispatch it's attaching to.
       - name: Sync and commit app version
-        if: steps.release.outputs.should_release == 'true' && github.ref_type != 'tag'
+        if: steps.release.outputs.should_release == 'true' && github.ref_type != 'tag' && inputs.platforms != 'winlinux-only'
         run: |
           set -euo pipefail
           version="${{ steps.release.outputs.tag }}"
@@ -101,9 +124,10 @@ jobs:
       # For a tag push this is a no-op condition (the tag already exists by
       # definition) — for a manual dispatch, tags the version-bump commit
       # above (or HEAD, if nothing needed bumping) so the release points at
-      # a commit whose own files already agree with the tag name.
+      # a commit whose own files already agree with the tag name. Also
+      # skipped for winlinux-only — that tag already exists.
       - name: Create and push release tag
-        if: steps.release.outputs.should_release == 'true' && github.ref_type != 'tag'
+        if: steps.release.outputs.should_release == 'true' && github.ref_type != 'tag' && inputs.platforms != 'winlinux-only'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
@@ -136,9 +160,10 @@ jobs:
       # Creates the (asset-less, for now) Release with its notes/body here,
       # once, before the macOS and Windows builds start — they run in
       # parallel and only attach their own files afterwards, never touching
-      # the body, so there's no race over which platform's text wins.
+      # the body, so there's no race over which platform's text wins. Also
+      # skipped for winlinux-only — the release already exists.
       - name: Create GitHub Release
-        if: steps.release.outputs.should_release == 'true'
+        if: steps.release.outputs.should_release == 'true' && inputs.platforms != 'winlinux-only'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.release.outputs.tag }}
@@ -154,6 +179,7 @@ jobs:
 
   build-macos:
     needs: determine-release
+    if: inputs.platforms != 'winlinux-only'
     runs-on: macos-latest
     steps:
       # Builds from the tag determine-release just created (already at the
@@ -280,11 +306,14 @@ jobs:
   # Only runs for an actual release, not on every push-to-main sanity
   # build — Windows CI minutes aren't worth spending on every commit when
   # the Rust/JS code underneath is the same as the macOS build already
-  # checks. Uses the same tag as build-macos, so both platforms land as
-  # assets on one combined release rather than two separate ones.
+  # checks. Also skipped for a macos-only dispatch (the default — macOS is
+  # the primary test environment, Windows/Linux only get built once that's
+  # been checked out and a winlinux-only follow-up dispatch asks for them).
+  # Uses the same tag as build-macos, so both platforms land as assets on
+  # one combined release rather than two separate ones.
   build-windows:
     needs: determine-release
-    if: needs.determine-release.outputs.should_release == 'true'
+    if: needs.determine-release.outputs.should_release == 'true' && inputs.platforms != 'macos-only'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
@@ -368,7 +397,7 @@ jobs:
   # runnable on more (older) distros than building on the newest Ubuntu would.
   build-linux:
     needs: determine-release
-    if: needs.determine-release.outputs.should_release == 'true'
+    if: needs.determine-release.outputs.should_release == 'true' && inputs.platforms != 'macos-only'
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v7
@@ -448,15 +477,33 @@ jobs:
   # combined all three platforms' signatures into one manifest.
   publish-updater-manifest:
     needs: [determine-release, build-macos, build-windows, build-linux]
-    if: needs.determine-release.outputs.should_release == 'true'
+    # Only meaningful once all three platforms exist for this tag: either a
+    # normal "all" dispatch (all three just built), or a winlinux-only
+    # follow-up (Windows/Linux just built here, macOS pulled in below from
+    # the earlier macos-only run that cut this release). A macos-only
+    # dispatch has no Windows/Linux artifacts yet, so it skips this and the
+    # updater manifest simply isn't touched until a winlinux-only follow-up.
+    if: needs.determine-release.outputs.should_release == 'true' && inputs.platforms != 'macos-only'
     runs-on: ubuntu-latest
     steps:
-      - name: Download updater artifacts
+      - name: Download this run's updater artifacts (Windows/Linux, always; macOS too on a plain "all" dispatch)
         uses: actions/download-artifact@v4
         with:
           pattern: updater-*
           path: updater-artifacts
           merge-multiple: true
+
+      # winlinux-only dispatches don't build macOS themselves — its signed
+      # updater artifact only exists in the earlier macos-only run this
+      # release was cut from, so pull it from there by run ID instead.
+      - name: Download macOS updater artifact from the earlier macos-only run
+        if: inputs.platforms == 'winlinux-only'
+        uses: actions/download-artifact@v4
+        with:
+          name: updater-darwin-aarch64
+          path: updater-artifacts
+          run-id: ${{ inputs.macos_run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build latest.json
         env:
