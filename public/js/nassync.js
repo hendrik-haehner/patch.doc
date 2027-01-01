@@ -514,6 +514,14 @@ const NasSync = (() => {
     }
   }
 
+  // Set for the duration of activate() — startOfflineRetry()'s background
+  // timer checks this so it can never read/write the NAS state concurrently
+  // with a manual activation. Two independent syncs racing on the same
+  // file is exactly the kind of window a network share's read-after-write
+  // staleness can turn into a silently-dropped patch (one side merges
+  // against a read that's already stale by the time it writes back).
+  let _activating = false;
+
   async function activate() {
     const rootPath = document.getElementById('nas-sync-root').value.trim();
     const user     = document.getElementById('nas-sync-username').value.trim();
@@ -524,6 +532,7 @@ const NasSync = (() => {
     _backupConfigToDisk(rootPath, user); // fire-and-forget — see restoreFromDiskIfNeeded
     _stateMtime.current = null;
     _modulesMtime.current = null;
+    _activating = true;
 
     try {
       // Manual PDFs and media (photos/audio) load through window.__TAURI__.
@@ -630,6 +639,8 @@ const NasSync = (() => {
       try { localStorage.removeItem(ROOT_KEY); localStorage.removeItem(USER_KEY); } catch(e) {}
       _clearConfigBackup();
       updateTopbarButton();
+    } finally {
+      _activating = false;
     }
   }
 
@@ -661,7 +672,7 @@ const NasSync = (() => {
   function startOfflineRetry() {
     if (_retryTimer) clearInterval(_retryTimer);
     _retryTimer = setInterval(async () => {
-      if (!isEnabled() || !Store._nasOffline) return;
+      if (!isEnabled() || !Store._nasOffline || _activating) return;
       try {
         await Store.loadFromServer();
         if (!Store._nasOffline) {
@@ -681,6 +692,7 @@ const NasSync = (() => {
     readState, readModules, writeState, writeModules,
     open, close, chooseFolder, activate, deactivate, updateTopbarButton,
     markDeleted, markSynced, reconcile, startOfflineRetry, restoreFromDiskIfNeeded,
+    isActivating: () => _activating,
     _mergeModuleLibraries, // exposed for tests only
   };
 })();

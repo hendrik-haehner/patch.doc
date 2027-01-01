@@ -8056,6 +8056,12 @@ const Store = {
     // never mean this edit only existed in memory. This is also what lets
     // the app start up with real data the next time the NAS isn't reachable.
     this._writeLocalCache();
+    // activate() already snapshots the live Store.state (so this edit is
+    // included in its own merge+write) and then replaces Store.state
+    // wholesale when it's done — a debounced save landing in between would
+    // race it on the same NAS file for no benefit, since activate()'s own
+    // write already covers this edit.
+    if (NasSync.isActivating()) return;
     const userState = {
       version:       this._state.version,
       patches:       this._state.patches,
