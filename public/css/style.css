@@ -693,6 +693,13 @@ html, body {
 }
 .mg-unmatched-name { font-size: 12px; color: var(--text0); }
 .mg-unmatched-maker { font-size: 10px; color: var(--text2); margin-top: 2px; }
+.mg-unmatched-select {
+  font-size: 11px; padding: 5px 7px; max-width: 170px;
+  border: 0.5px solid var(--border2); border-radius: var(--radius);
+  background: var(--bg0); color: var(--text0); font-family: var(--font); outline: none;
+}
+.mg-unmatched-row.mg-unmatched-resolved { opacity: 0.6; }
+.mg-unmatched-row.mg-unmatched-resolved .mg-unmatched-name { color: var(--success); font-size: 11px; }
 .json-box {
   background: var(--bg0); border: 0.5px solid var(--border);
   border-radius: var(--radius); padding: 10px; font-size: 10px;

@@ -285,26 +285,99 @@ const MGImport = {
       `"${rackName}" imported${srcNote} · ${result.onCanvas} module(s) on canvas · ${result.unmatched.length} not in your library`
     );
 
+    this._lastPatchId = result.patch.id;
     if (result.unmatched.length) this._showUnmatchedPopup(result.unmatched, rackName);
   },
+
+  // Layout constants mirrored from IO._buildMgPatch, for placing a module
+  // mapped from the unmatched popup onto the already-created patch.
+  _HP_PX: 12, _ROW_H: 220, _ROW_X0: 20, _ROW_Y0: 20,
 
   _showUnmatchedPopup(unmatched, rackName) {
     this._lastUnmatched = unmatched;
     const body = document.getElementById('mg-unmatched-list');
     if (!body) return;
-    body.innerHTML = unmatched.map((m, i) => `
-      <div class="mg-unmatched-row">
-        <div>
-          <div class="mg-unmatched-name">${this._esc(m.name)}</div>
-          <div class="mg-unmatched-maker">${this._esc(m.maker || m.manufacturer || 'Unknown')}${m.hp ? ' · ' + m.hp + 'HP' : ''}</div>
-        </div>
-        <button class="io-add-btn" onclick="MGImport._addUnmatchedAt(${i})">add to library</button>
-      </div>
-    `).join('');
+    body.innerHTML = unmatched.map((m, i) => this._unmatchedRowHtml(m, i)).join('');
     const title = document.getElementById('mg-unmatched-title');
     if (title) title.textContent = `${unmatched.length} module(s) from "${rackName}" not in your library`;
     const modal = document.getElementById('mg-unmatched-modal');
     if (modal) modal.classList.add('open');
+  },
+
+  _unmatchedRowHtml(m, i) {
+    const options = this._libraryModulesSortedFor(m).map(lm =>
+      `<option value="${lm.id}">${this._esc(lm.maker)} — ${this._esc(lm.name)}</option>`
+    ).join('');
+    return `
+      <div class="mg-unmatched-row" id="mg-unmatched-row-${i}">
+        <div>
+          <div class="mg-unmatched-name">${this._esc(m.name)}</div>
+          <div class="mg-unmatched-maker">${this._esc(m.maker || m.manufacturer || 'Unknown')}${m.hp ? ' · ' + m.hp + 'HP' : ''}</div>
+        </div>
+        <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end">
+          <select id="mg-unmatched-select-${i}" class="mg-unmatched-select" onchange="MGImport._onUnmatchedSelect(${i})">
+            <option value="">matches an existing module…</option>
+            ${options}
+          </select>
+          <button class="io-add-btn" onclick="MGImport._addUnmatchedAt(${i})">add new</button>
+        </div>
+      </div>
+    `;
+  },
+
+  // Library modules for the dropdown, closest-name-match first so the
+  // right module is usually right at the top even with a large library.
+  _libraryModulesSortedFor(m) {
+    const target = m.name || '';
+    return [...Store.state.modules]
+      .map(lm => ({ lm, score: this._similarity(target, lm.name) }))
+      .sort((a, b) => b.score - a.score || a.lm.maker.localeCompare(b.lm.maker) || a.lm.name.localeCompare(b.lm.name))
+      .map(x => x.lm);
+  },
+
+  _similarity(a, b) {
+    a = (a || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    b = (b || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (!a || !b) return 0;
+    if (a === b) return 1000;
+    if (a.includes(b) || b.includes(a)) return 500 + Math.min(a.length, b.length);
+    let i = 0;
+    while (i < a.length && i < b.length && a[i] === b[i]) i++;
+    return i;
+  },
+
+  _onUnmatchedSelect(i) {
+    const select = document.getElementById('mg-unmatched-select-' + i);
+    const moduleId = select && select.value ? parseInt(select.value) : null;
+    if (!moduleId) return;
+    this._mapUnmatchedToModule(i, moduleId);
+  },
+
+  _mapUnmatchedToModule(i, moduleId) {
+    const entry = this._lastUnmatched[i];
+    const patch = Store.state.patches.find(p => p.id === this._lastPatchId);
+    if (!entry || !patch) return;
+
+    const hasRackPos = entry.row !== undefined && entry.position !== undefined;
+    const instanceCount = patch.patchModules.filter(pm => pm.moduleId === moduleId).length;
+    patch.patchModules.push({
+      moduleId,
+      id: Date.now() + i,
+      instance: instanceCount + 1,
+      paramsOpen: false,
+      x: hasRackPos ? this._ROW_X0 + entry.position * this._HP_PX : 20 + (i % 4) * 160,
+      y: hasRackPos ? this._ROW_Y0 + entry.row * this._ROW_H      : 20 + Math.floor(i / 4) * 220
+    });
+    Store.updatePatch(patch.id, { patchModules: patch.patchModules });
+    try { Undo.snapshot(); } catch(e) {}
+    App.fullRender();
+
+    const row = document.getElementById('mg-unmatched-row-' + i);
+    if (row) {
+      const lm = Store.state.modules.find(x => x.id === moduleId);
+      row.innerHTML = `<div class="mg-unmatched-name">✓ ${this._esc(entry.name)} → ${this._esc(lm ? lm.maker + ' — ' + lm.name : 'mapped')}</div>`;
+      row.classList.add('mg-unmatched-resolved');
+    }
   },
 
   _addUnmatchedAt(i) {

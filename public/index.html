@@ -588,10 +588,11 @@
 
 <!-- ModularGrid import: modules skipped because they're not in the library yet -->
 <div id="mg-unmatched-modal" class="modal-bg" onmousedown="window._modalMousedownOnBg=(event.target===this)" onmouseup="if(window._modalMousedownOnBg&&event.target===this)MGImport.close()">
-  <div class="modal" role="dialog" aria-label="Modules not in library" style="width:380px">
+  <div class="modal" role="dialog" aria-label="Modules not in library" style="width:460px">
     <h3 id="mg-unmatched-title" style="margin-bottom:10px">modules not in your library</h3>
     <p style="font-size:11px;color:var(--text2);margin:-4px 0 12px">
-      These were left off the imported patch. Add the ones you care about, then re-run the import to place them.
+      These were left off the imported patch — often just a naming difference from ModularGrid. If one is actually
+      already in your library, pick it from the dropdown to place it on the patch right away. Otherwise, add it as new.
     </p>
     <div id="mg-unmatched-list" style="max-height:320px;overflow-y:auto;display:flex;flex-direction:column;gap:6px"></div>
     <div class="modal-actions">
