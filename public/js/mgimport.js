@@ -314,7 +314,7 @@ const MGImport = {
           <div class="mg-unmatched-name">${this._esc(m.name)}</div>
           <div class="mg-unmatched-maker">${this._esc(m.maker || m.manufacturer || 'Unknown')}${m.hp ? ' · ' + m.hp + 'HP' : ''}</div>
         </div>
-        <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end">
+        <div style="display:flex;gap:6px;align-items:center;flex-shrink:0;justify-content:flex-end">
           <select id="mg-unmatched-select-${i}" class="mg-unmatched-select" onchange="MGImport._onUnmatchedSelect(${i})">
             <option value="">matches an existing module…</option>
             ${options}
