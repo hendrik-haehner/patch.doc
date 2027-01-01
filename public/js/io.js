@@ -888,6 +888,18 @@ const IO = {
     return this._mgMapCat(m.category || (m.functions && m.functions[0]) || '');
   },
 
+  // MG's "Data Sheet" CSV export uses current5v/current_plus/current_min
+  // (mA); our own module shape (and the flat JSON formats) use
+  // power5/power12p/power12n — accept either.
+  _mgGetPower(m) {
+    const pick = (a, b) => a !== undefined ? (parseInt(a) || 0) : (b !== undefined ? (parseInt(b) || 0) : undefined);
+    return {
+      power5:   pick(m.power5,   m.current5v),
+      power12p: pick(m.power12p, m.current_plus),
+      power12n: pick(m.power12n, m.current_min),
+    };
+  },
+
   // Converts MG modules to PATCH.doc modules/patch-modules and drops them
   // onto a new patch. Two modes:
   //  - matchOnly: false (default, used by the paste/file importer) — modules
@@ -913,19 +925,21 @@ const IO = {
              x.maker.toLowerCase() === maker.toLowerCase()
       );
 
+      const power = this._mgGetPower(m);
+
       let moduleId;
       if (exists) {
         moduleId = exists.id;
         skipped++;
       } else if (matchOnly) {
-        unmatched.push({ name, maker, hp, cat, row: m.row, position: m.position });
+        unmatched.push({ name, maker, hp, cat, ...power, row: m.row, position: m.position });
         return; // leave this module off the canvas entirely
       } else {
         // Build sensible default I/O from MG data if available, else use defaults
         const inputs  = this._buildPorts(m, 'inputs')  || ['cv', 'gate', 'v/oct'];
         const outputs = this._buildPorts(m, 'outputs') || ['out'];
 
-        const newMod = Store.addModule({ maker, name, hp, cat, inputs, outputs });
+        const newMod = Store.addModule({ maker, name, hp, cat, inputs, outputs, ...power });
         moduleId = newMod.id;
         added++;
       }

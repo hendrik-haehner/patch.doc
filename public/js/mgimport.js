@@ -8,9 +8,10 @@
 //   2. Scraping the public rack page's HTML for an embedded JSON blob that
 //      matches the same shape (best-effort — depends on whether/how
 //      ModularGrid embeds the rack's data in the page; may find nothing).
-// If both fail, the user falls back to pasting ModularGrid's own
-// "Show → Module List" text export, which always works but needs a
-// copy/paste instead of just a link.
+// If both fail, the user falls back to ModularGrid's own rack "Data Sheet"
+// CSV export (confirmed to exist and contain row/column/HP/power data),
+// which always works but needs a copy/paste or file load instead of just
+// a link.
 //
 // Matched modules (name+maker already in the library) land on a new patch,
 // laid out using the rack's real row/HP-position data when available.
@@ -35,7 +36,7 @@ const MGImport = {
     const url = input ? input.value : '';
 
     if (!IO.isTauri()) {
-      this._feedback('err', 'link import is currently only available in the desktop app — paste the rack\'s "Module List" text below instead');
+      this._feedback('err', 'link import is currently only available in the desktop app — paste the rack\'s "Data Sheet" CSV below instead');
       return;
     }
     const base = this.normalizeRackUrl(url);
@@ -57,7 +58,7 @@ const MGImport = {
       this._feedback('err',
         'could not read that rack automatically — ModularGrid has no public API, and this relies on undocumented ' +
         'behavior that may not work for every rack or account. Fallback: open the rack on ModularGrid, use ' +
-        '"Show → Module List", copy the text, and paste it below.');
+        'open the rack\'s "Data Sheet" view, export the CSV, and paste or load it below.');
       return;
     }
 
@@ -133,19 +134,52 @@ const MGImport = {
     }
   },
 
-  // ── "Module List" text-paste fallback (no network, works everywhere) ────
+  // ── "Rack Data Sheet" CSV fallback (no network, works everywhere) ───────
+  // ModularGrid's rack page has a "Data Sheet" view/export with a CSV
+  // download of exactly this data — paste its contents, or load the
+  // downloaded .csv file directly.
 
   importFromModuleListText() {
     const ta = document.getElementById('mg-list-textarea');
-    const rawModules = this._parseModuleListText(ta ? ta.value : '');
+    this._importFromText(ta ? ta.value : '');
+  },
+
+  _importFromText(text) {
+    const rawModules = this._parseModuleListText(text);
     if (!rawModules.length) {
-      this._feedback('err', 'couldn\'t find any module lines in that text — expected one module per line (e.g. from ModularGrid\'s "Show → Module List")');
+      this._feedback('err', 'couldn\'t find any module lines in that text — expected ModularGrid\'s "Data Sheet" CSV export (or one module per line)');
       return;
     }
     this._finishImport(rawModules, 'ModularGrid Rack', false);
   },
 
+  loadCsvFile(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = ev => this._importFromText(ev.target.result);
+    reader.readAsText(file);
+    e.target.value = '';
+  },
+
+  async loadCsvFileTauri() {
+    try {
+      const path = await window.__TAURI__.dialog.open({
+        multiple: false,
+        filters: [{ name: 'CSV', extensions: ['csv'] }],
+      });
+      if (!path) return; // user canceled
+      const content = await window.__TAURI__.fs.readTextFile(path);
+      this._importFromText(content);
+    } catch (err) {
+      console.error('MGImport CSV file error:', err);
+      this._feedback('err', err.message || String(err));
+    }
+  },
+
   _parseModuleListText(text) {
+    if (this._isMgDataSheetCsv(text)) return this._parseMgDataSheetCsv(text);
+
     const lines = (text || '').split('\n').map(l => l.trim()).filter(Boolean);
     const makers = [...new Set(Store.state.modules.map(m => m.maker).filter(Boolean))];
     const modules = [];
@@ -167,6 +201,76 @@ const MGImport = {
       }
     });
     return modules;
+  },
+
+  // ── ModularGrid's own "Rack Data Sheet" CSV export ───────────────────────
+  // Header: ModulesRack.row,ModulesRack.col,Module.name,Module.te,
+  // Module.current5v,Module.current_plus,Module.current_min,Module.depth,
+  // Module.is_passive,Module.vendor_id,Module.id,Module.Vendor.name
+  // col is the module's 1-based HP offset within its row; row is 1-based too.
+
+  _isMgDataSheetCsv(text) {
+    const firstLine = (text || '').split(/\r?\n/)[0] || '';
+    return /module\.name/i.test(firstLine) && /modulesrack\.row/i.test(firstLine);
+  },
+
+  _parseCsvLine(line) {
+    const out = [];
+    let cur = '', inQuotes = false;
+    for (let i = 0; i < line.length; i++) {
+      const c = line[i];
+      if (inQuotes) {
+        if (c === '"') {
+          if (line[i + 1] === '"') { cur += '"'; i++; }
+          else inQuotes = false;
+        } else cur += c;
+      } else {
+        if (c === '"') inQuotes = true;
+        else if (c === ',') { out.push(cur); cur = ''; }
+        else cur += c;
+      }
+    }
+    out.push(cur);
+    return out;
+  },
+
+  _parseMgDataSheetCsv(text) {
+    const lines = (text || '').split(/\r?\n/).filter(l => l.trim().length);
+    if (!lines.length) return [];
+    const header = this._parseCsvLine(lines[0]).map(h => h.trim());
+    const idx = name => header.findIndex(h => h.toLowerCase() === name.toLowerCase());
+    const iRow = idx('ModulesRack.row'), iCol = idx('ModulesRack.col'),
+          iName = idx('Module.name'), iTe = idx('Module.te'),
+          iVendor = idx('Module.Vendor.name'),
+          iP5 = idx('Module.current5v'), iPp = idx('Module.current_plus'), iPn = idx('Module.current_min');
+
+    const entries = [];
+    for (let i = 1; i < lines.length; i++) {
+      const cols = this._parseCsvLine(lines[i]);
+      const name = iName >= 0 ? (cols[iName] || '').trim() : '';
+      if (!name) continue;
+      const toInt = (i2) => i2 >= 0 && cols[i2] !== undefined && cols[i2] !== '' ? parseInt(cols[i2]) : undefined;
+      entries.push({
+        name,
+        manufacturer: (iVendor >= 0 ? cols[iVendor] : '').trim() || 'Unknown',
+        hp: toInt(iTe),
+        row: toInt(iRow),
+        position: toInt(iCol),
+        power5: toInt(iP5), power12p: toInt(iPp), power12n: toInt(iPn),
+      });
+    }
+
+    // Normalize row/position to 0-based (MG's sheet starts both at 1) so the
+    // layout in _buildMgPatch starts near the canvas origin.
+    const rows = entries.map(e => e.row).filter(v => v !== undefined);
+    const cols = entries.map(e => e.position).filter(v => v !== undefined);
+    const minRow = rows.length ? Math.min(...rows) : 0;
+    const minCol = cols.length ? Math.min(...cols) : 0;
+    entries.forEach(e => {
+      if (e.row !== undefined) e.row -= minRow;
+      if (e.position !== undefined) e.position -= minCol;
+    });
+    return entries;
   },
 
   // ── Shared finish step ───────────────────────────────────────────────────
@@ -212,6 +316,9 @@ const MGImport = {
     document.getElementById('m-name').value  = m.name || '';
     if (m.hp) document.getElementById('m-hp').value = m.hp;
     if (m.cat) document.getElementById('m-cat').value = m.cat;
+    if (m.power12p !== undefined) document.getElementById('m-p12p').value = m.power12p;
+    if (m.power12n !== undefined) document.getElementById('m-p12n').value = m.power12n;
+    if (m.power5   !== undefined) document.getElementById('m-p5').value   = m.power5;
   },
 
   close() {

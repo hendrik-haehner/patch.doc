@@ -376,12 +376,17 @@
           </div>
           <div id="mg-link-feedback" class="feedback"></div>
 
-          <p style="margin-top:14px">Or paste ModularGrid's own <strong>Show → Module List</strong> text export (works everywhere, no link needed):</p>
-          <textarea id="mg-list-textarea" placeholder="Mutable Instruments	Plaits	12&#10;Make Noise	Maths	20&#10;..."></textarea>
+          <p style="margin-top:14px">Or use ModularGrid's own rack <strong>Data Sheet</strong> (open the rack → Data Sheet → Export CSV):
+             paste the CSV below or load the downloaded file (works everywhere, no link needed):</p>
+          <textarea id="mg-list-textarea" placeholder="ModulesRack.row,ModulesRack.col,Module.name,Module.te,...&#10;1,1,Brains,16,0,130,10,..."></textarea>
           <div class="btn-row">
             <button class="btn-action" onclick="MGImport.importFromModuleListText()">
               <i class="ti ti-upload" aria-hidden="true"></i> import from text
             </button>
+            <label class="btn-action" style="cursor:pointer" onclick="if(IO.isTauri()){event.preventDefault();MGImport.loadCsvFileTauri();}">
+              <i class="ti ti-file" aria-hidden="true"></i> load CSV file
+              <input type="file" accept=".csv" style="display:none" onchange="MGImport.loadCsvFile(event)">
+            </label>
           </div>
         </div>
     </div>
