@@ -279,6 +279,11 @@ const MGImport = {
     const result = IO._buildMgPatch(rawModules, rackName, { matchOnly: true });
     try { Undo.snapshot(); } catch(e) {}
     App.fullRender();
+    // The rack's row/HP layout is a good starting ORDER, but modules keep
+    // their real on-screen size — compacting right after import removes
+    // the gaps/overlaps that come from mixing rack HP-widths with actual
+    // panel pixel widths.
+    try { Patch.compactLayout(); } catch(e) {}
 
     const srcNote = viaScrape ? ' (via page scrape — double-check the result, this is less reliable)' : '';
     this._feedback('ok',
