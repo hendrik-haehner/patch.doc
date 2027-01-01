@@ -679,13 +679,20 @@ html, body {
 .feedback { font-size: 11px; padding: 5px 9px; border-radius: var(--radius); display: none; margin-top: 6px; }
 .feedback.ok  { background: rgba(29,158,117,0.12); color: #1D9E75; display: block; border: 0.5px solid rgba(29,158,117,0.3); }
 .feedback.err { background: rgba(216,90,48,0.12);  color: #D85A30; display: block; border: 0.5px solid rgba(216,90,48,0.3); }
-#import-textarea {
+#import-textarea, #mg-list-textarea {
   width: 100%; min-height: 100px; resize: vertical;
   font-size: 10px; font-family: var(--font);
   padding: 8px 10px; border: 0.5px solid var(--border2); border-radius: var(--radius);
   background: var(--bg0); color: var(--text0); margin-bottom: 8px;
 }
-#import-textarea:focus { outline: none; border-color: var(--accent-border); }
+#import-textarea:focus, #mg-list-textarea:focus { outline: none; border-color: var(--accent-border); }
+.mg-unmatched-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 8px 10px; border: 0.5px solid var(--border2); border-radius: var(--radius);
+  background: var(--bg0);
+}
+.mg-unmatched-name { font-size: 12px; color: var(--text0); }
+.mg-unmatched-maker { font-size: 10px; color: var(--text2); margin-top: 2px; }
 .json-box {
   background: var(--bg0); border: 0.5px solid var(--border);
   border-radius: var(--radius); padding: 10px; font-size: 10px;

@@ -27,6 +27,15 @@
     "updater:default",
     "process:allow-restart",
     {
+      "identifier": "http:default",
+      "allow": [
+        { "url": "https://modulargrid.net/*" },
+        { "url": "https://www.modulargrid.net/*" },
+        { "url": "https://modulargrid.com/*" },
+        { "url": "https://www.modulargrid.com/*" }
+      ]
+    },
+    {
       "identifier": "opener:allow-open-path",
       "allow": [
         { "path": "$APPDATA/media/**" }, { "path": "$APPDATA/media/**/*" },

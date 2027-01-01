@@ -358,14 +358,31 @@
         </div>
 
         <div class="io-section">
-          <h4>MODULARGRID IMPORT</h4>
-          <p>Requires a Unicorn account on ModularGrid. Open your rack, add <code style="font-family:var(--font);font-size:10px;background:var(--bg2);padding:1px 5px;border-radius:3px">.json</code> to the URL, save the file, then paste or load it in the Import section above.</p>
+          <h4>MODULARGRID RACK IMPORT</h4>
+          <p>Paste a link to a public ModularGrid rack. Modules already in your library are placed on a new patch
+             (matching the rack's real layout where possible); anything not in your library is left off and listed
+             below instead of being added automatically.</p>
           <p style="margin-top:6px;color:var(--text2);font-size:11px">
-            e.g. <code style="font-family:var(--font);font-size:10px">modulargrid.net/e/racks/view/12345</code>
-            → <code style="font-family:var(--font);font-size:10px">modulargrid.net/e/racks/view/12345.json</code>
+            ModularGrid has no official API — this is best-effort and may not work for every rack (desktop app only for now).
           </p>
-          <p style="margin-top:10px;font-size:11px;color:var(--text1)">Expected format (auto-detected on import):</p>
-          <div class="json-box" id="mg-example-box" style="margin-top:6px"></div>
+          <div class="btn-row" style="margin-top:8px">
+            <input id="mg-link-input" type="text" placeholder="https://modulargrid.net/e/racks/view/12345"
+                   style="flex:1;min-width:0;font-size:12px;padding:7px 10px;border:0.5px solid var(--border2);
+                          border-radius:var(--radius);background:var(--bg0);color:var(--text0);font-family:var(--font);outline:none"
+                   onkeydown="if(event.key==='Enter')MGImport.importFromLink()">
+            <button class="btn-action primary" onclick="MGImport.importFromLink()">
+              <i class="ti ti-download" aria-hidden="true"></i> import from link
+            </button>
+          </div>
+          <div id="mg-link-feedback" class="feedback"></div>
+
+          <p style="margin-top:14px">Or paste ModularGrid's own <strong>Show → Module List</strong> text export (works everywhere, no link needed):</p>
+          <textarea id="mg-list-textarea" placeholder="Mutable Instruments	Plaits	12&#10;Make Noise	Maths	20&#10;..."></textarea>
+          <div class="btn-row">
+            <button class="btn-action" onclick="MGImport.importFromModuleListText()">
+              <i class="ti ti-upload" aria-hidden="true"></i> import from text
+            </button>
+          </div>
         </div>
     </div>
 
@@ -564,6 +581,20 @@
   </div>
 </div>
 
+<!-- ModularGrid import: modules skipped because they're not in the library yet -->
+<div id="mg-unmatched-modal" class="modal-bg" onmousedown="window._modalMousedownOnBg=(event.target===this)" onmouseup="if(window._modalMousedownOnBg&&event.target===this)MGImport.close()">
+  <div class="modal" role="dialog" aria-label="Modules not in library" style="width:380px">
+    <h3 id="mg-unmatched-title" style="margin-bottom:10px">modules not in your library</h3>
+    <p style="font-size:11px;color:var(--text2);margin:-4px 0 12px">
+      These were left off the imported patch. Add the ones you care about, then re-run the import to place them.
+    </p>
+    <div id="mg-unmatched-list" style="max-height:320px;overflow-y:auto;display:flex;flex-direction:column;gap:6px"></div>
+    <div class="modal-actions">
+      <button class="btn-primary" onclick="MGImport.close()">close</button>
+    </div>
+  </div>
+</div>
+
 <!-- NAS sync modal — points this desktop app's data at a self-hosted
      PATCH.doc server's /data folder, mounted as a normal network share
      (e.g. SMB/NFS), instead of this device's own local storage. -->
@@ -745,6 +776,7 @@
 <script src="js/patch.js"></script>
 <script src="js/mobile.js"></script>
 <script src="js/io.js"></script>
+<script src="js/mgimport.js"></script>
 <script src="js/nassync.js"></script>
 <script src="js/updater.js"></script>
 <script src="js/app.js"></script>

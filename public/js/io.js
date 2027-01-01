@@ -791,6 +791,27 @@ const IO = {
   },
 
   _importModularGridJSON(data, filename) {
+    const { rackName, rawModules } = this._extractMgRackData(data, filename);
+
+    if (!rawModules.length) {
+      this._feedback('import', 'err', 'no modules found in ModularGrid export');
+      return;
+    }
+
+    const result = this._buildMgPatch(rawModules, rackName, { matchOnly: false });
+
+    try { Undo.snapshot(); } catch(e) {}
+    App.fullRender();
+    this._feedback('import', 'ok',
+      `"${rackName}" imported · ${result.added} new module(s) added · ${result.skipped} already in library · ${result.onCanvas} on canvas`
+    );
+  },
+
+  // Extracts {rackName, rawModules} from any of the known ModularGrid JSON
+  // shapes (real API response, older nested-rows response, flat {modules},
+  // or a bare array). Shared by the paste/file importer and the link-based
+  // importer (mgimport.js).
+  _extractMgRackData(data, filename) {
     let rackName = 'ModularGrid Rack';
     let rawModules = [];
 
@@ -818,68 +839,75 @@ const IO = {
       rawModules = data;
     }
 
-    if (!rawModules.length) {
-      this._feedback('import', 'err', 'no modules found in ModularGrid export');
-      return;
+    return { rackName, rawModules };
+  },
+
+  // Map MG categories to our categories
+  _MG_CAT_MAP: {
+    'sound source': 'oscillator', 'vco': 'oscillator', 'oscillator': 'oscillator',
+    'filter': 'filter', 'vcf': 'filter',
+    'envelope': 'envelope', 'adsr': 'envelope', 'eg': 'envelope',
+    'lfo': 'lfo', 'modulation': 'lfo',
+    'vca': 'vca', 'amplifier': 'vca',
+    'sequencer': 'sequencer', 'sequence': 'sequencer',
+    'effect': 'effects', 'effects': 'effects', 'reverb': 'effects', 'delay': 'effects',
+    'utility': 'utility', 'multiple': 'utility', 'mixer': 'utility',
+  },
+
+  _mgMapCat(raw) {
+    if (!raw) return 'other';
+    const key = (typeof raw === 'object' ? raw.name : raw).toLowerCase();
+    for (const [k, v] of Object.entries(this._MG_CAT_MAP)) {
+      if (key.includes(k)) return v;
     }
+    return 'other';
+  },
 
-    // Map MG categories to our categories
-    const CAT_MAP = {
-      'sound source': 'oscillator', 'vco': 'oscillator', 'oscillator': 'oscillator',
-      'filter': 'filter', 'vcf': 'filter',
-      'envelope': 'envelope', 'adsr': 'envelope', 'eg': 'envelope',
-      'lfo': 'lfo', 'modulation': 'lfo',
-      'vca': 'vca', 'amplifier': 'vca',
-      'sequencer': 'sequencer', 'sequence': 'sequencer',
-      'effect': 'effects', 'effects': 'effects', 'reverb': 'effects', 'delay': 'effects',
-      'utility': 'utility', 'multiple': 'utility', 'mixer': 'utility',
-    };
+  _mgGetMaker(m) {
+    // Real MG format uses Manufacturer object or manufacturer_name string
+    if (m.Manufacturer && m.Manufacturer.name) return m.Manufacturer.name;
+    if (m.manufacturer_name) return m.manufacturer_name;
+    if (m.manufacturer) return typeof m.manufacturer === 'object' ? (m.manufacturer.name || 'Unknown') : m.manufacturer;
+    return 'Unknown';
+  },
 
-    const mapCat = (raw) => {
-      if (!raw) return 'other';
-      const key = (typeof raw === 'object' ? raw.name : raw).toLowerCase();
-      for (const [k, v] of Object.entries(CAT_MAP)) {
-        if (key.includes(k)) return v;
+  _mgGetHP(m) {
+    // Real MG format uses 'te' (Teileinheit = HP)
+    return parseInt(m.te || m.hp) || 8;
+  },
+
+  _mgGetCat(m) {
+    // Real MG format: m.Category array or object
+    if (m.Category) {
+      const cats = Array.isArray(m.Category) ? m.Category : [m.Category];
+      for (const c of cats) {
+        const name = typeof c === 'object' ? c.name : c;
+        if (name) return this._mgMapCat(name);
       }
-      return 'other';
-    };
+    }
+    return this._mgMapCat(m.category || (m.functions && m.functions[0]) || '');
+  },
 
-    const getMaker = (m) => {
-      // Real MG format uses Manufacturer object or manufacturer_name string
-      if (m.Manufacturer && m.Manufacturer.name) return m.Manufacturer.name;
-      if (m.manufacturer_name) return m.manufacturer_name;
-      if (m.manufacturer) return typeof m.manufacturer === 'object' ? (m.manufacturer.name || 'Unknown') : m.manufacturer;
-      return 'Unknown';
-    };
-
-    const getHP = (m) => {
-      // Real MG format uses 'te' (Teileinheit = HP)
-      return parseInt(m.te || m.hp) || 8;
-    };
-
-    const getCat = (m) => {
-      // Real MG format: m.Category array or object
-      if (m.Category) {
-        const cats = Array.isArray(m.Category) ? m.Category : [m.Category];
-        for (const c of cats) {
-          const name = typeof c === 'object' ? c.name : c;
-          if (name) return mapCat(name);
-        }
-      }
-      return mapCat(m.category || (m.functions && m.functions[0]) || '');
-    };
-
-    // Convert MG modules to PATCH.doc modules, deduplicating against existing library
+  // Converts MG modules to PATCH.doc modules/patch-modules and drops them
+  // onto a new patch. Two modes:
+  //  - matchOnly: false (default, used by the paste/file importer) — modules
+  //    not already in the library are created automatically.
+  //  - matchOnly: true (used by the link-based importer, mgimport.js) —
+  //    modules not already in the library are left OFF the canvas and
+  //    returned in `unmatched` instead, for the caller to show in a popup.
+  // Returns { added, skipped, onCanvas, unmatched, patch }.
+  _buildMgPatch(rawModules, rackName, opts) {
+    const matchOnly = !!(opts && opts.matchOnly);
     let added = 0, skipped = 0;
     const patchModuleIds = [];
+    const unmatched = [];
 
     rawModules.forEach(m => {
       const name   = m.name || 'Unknown Module';
-      const maker  = getMaker(m);
-      const hp     = getHP(m);
-      const cat    = getCat(m);
+      const maker  = this._mgGetMaker(m);
+      const hp     = this._mgGetHP(m);
+      const cat    = this._mgGetCat(m);
 
-      // Check for duplicates by name+maker
       const exists = Store.state.modules.find(
         x => x.name.toLowerCase() === name.toLowerCase() &&
              x.maker.toLowerCase() === maker.toLowerCase()
@@ -889,6 +917,9 @@ const IO = {
       if (exists) {
         moduleId = exists.id;
         skipped++;
+      } else if (matchOnly) {
+        unmatched.push({ name, maker, hp, cat, row: m.row, position: m.position });
+        return; // leave this module off the canvas entirely
       } else {
         // Build sensible default I/O from MG data if available, else use defaults
         const inputs  = this._buildPorts(m, 'inputs')  || ['cv', 'gate', 'v/oct'];
@@ -898,32 +929,31 @@ const IO = {
         moduleId = newMod.id;
         added++;
       }
-      patchModuleIds.push(moduleId);
+      patchModuleIds.push({ moduleId, row: m.row, position: m.position, hp });
     });
 
-    // Create a new patch with all imported modules laid out on canvas
+    // Create a new patch with all imported modules laid out on canvas.
+    // Use MG's row/position (HP offset within its row) when present, for a
+    // layout that mirrors the real rack; fall back to a naive 4-column grid
+    // for entries missing that data (e.g. the flat-array/text-paste formats).
     const patch = Store.newPatch(rackName);
-
-    // Count instances per moduleId for duplicate labelling
+    const HP_PX = 12, ROW_H = 220, ROW_X0 = 20, ROW_Y0 = 20;
     const instanceCount = {};
-    const patchMods = patchModuleIds.map((moduleId, idx) => {
-      instanceCount[moduleId] = (instanceCount[moduleId] || 0) + 1;
+    const patchMods = patchModuleIds.map((entry, idx) => {
+      instanceCount[entry.moduleId] = (instanceCount[entry.moduleId] || 0) + 1;
+      const hasRackPos = entry.row !== undefined && entry.position !== undefined;
       return {
-        moduleId,
+        moduleId: entry.moduleId,
         id: Date.now() + idx,
-        instance: instanceCount[moduleId],
+        instance: instanceCount[entry.moduleId],
         paramsOpen: false,
-        x: 20 + (idx % 4) * 160,
-        y: 20 + Math.floor(idx / 4) * 220
+        x: hasRackPos ? ROW_X0 + entry.position * HP_PX : 20 + (idx % 4) * 160,
+        y: hasRackPos ? ROW_Y0 + entry.row * ROW_H      : 20 + Math.floor(idx / 4) * 220
       };
     });
     Store.updatePatch(patch.id, { patchModules: patchMods, tags: [], photo: null });
 
-    try { Undo.snapshot(); } catch(e) {}
-    App.fullRender();
-    this._feedback('import', 'ok',
-      `"${rackName}" imported · ${added} new module(s) added · ${skipped} already in library · ${patchModuleIds.length} on canvas`
-    );
+    return { added, skipped, onCanvas: patchModuleIds.length, unmatched, patch };
   },
 
   _buildPorts(mgModule, direction) {
@@ -968,26 +998,6 @@ const IO = {
         modules: s.modules.length + ' in library',
         patches: s.patches.length + ' total',
         active: { title: patch.title, modules: patch.patchModules.length, cables: patch.cables.length }
-      }, null, 2);
-    }
-
-    const mg = document.getElementById('mg-example-box');
-    if (mg && !mg._filled) {
-      mg._filled = true;
-      mg.textContent = JSON.stringify({
-        response: {
-          success: true,
-          rack: {
-            name: "My Rack",
-            rows: [{
-              modules: [
-                { id: 11887, name: "Plaits", manufacturer: { name: "Mutable Instruments" }, hp: 12, category: { name: "Sound Source" } },
-                { id: 10711, name: "Rings",  manufacturer: { name: "Mutable Instruments" }, hp: 14, category: { name: "Filter" } },
-                { id: 8423,  name: "Maths",  manufacturer: { name: "Make Noise" },          hp: 20, category: { name: "Envelope Follower" } }
-              ]
-            }]
-          }
-        }
       }, null, 2);
     }
   }

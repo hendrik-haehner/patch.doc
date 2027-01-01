@@ -78,6 +78,7 @@ pub fn run() {
         // itself trusts the binary.
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_http::init())
         // opener: a plain <a href target="_blank"> silently does nothing in
         // this webview — Tauri doesn't wire up new-window handling by
         // default, and there's no console error since nothing actually
