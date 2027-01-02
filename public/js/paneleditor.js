@@ -336,9 +336,12 @@ const PanelEditor = {
       // A fader defaults taller than wide (1x3) instead of the usual 1x1 —
       // real slide-pots have far more travel than a knob's diameter, and a
       // 1x1 fader would render as a barely-usable nub (see _renderControl's
-      // 70px floor). Still just a normal element afterward — the existing
-      // inspector resize/move UI works on it unmodified.
-      const defaultH = info.type === 'fader' ? 3 : 1;
+      // 70px floor). Falls back to 1x2 when there isn't room for 3 rows
+      // here (e.g. a short module) instead of refusing the drop outright —
+      // still just a normal element afterward, freely resizable via the
+      // existing inspector w/h fields either way.
+      let defaultH = info.type === 'fader' ? 3 : 1;
+      if (info.type === 'fader' && row + defaultH > panel.rows) defaultH = 2;
       if (row + defaultH > panel.rows) { App.setStatus('panel: not enough rows here for a fader (needs ' + defaultH + ')'); window._panelDragInfo = null; return; }
       if (!this._cellsFree(panel.elements, col, row, 1, defaultH, -1)) { App.setStatus('panel: cell occupied'); window._panelDragInfo = null; return; }
       const newEl = { type: info.type, ref: info.ref, col, row, w: 1, h: defaultH };
