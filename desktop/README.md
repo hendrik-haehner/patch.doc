@@ -51,6 +51,15 @@ Produces a platform-native installer/bundle (`.app`/`.dmg`, `.exe`/`.msi`,
 cross-compile installers by default, so macOS/Windows builds need to run
 on that OS, e.g. in CI) under `src-tauri/target/release/bundle/`.
 
+## Auto-updates
+
+A CI-built app checks [GitHub Releases](../../../releases) for a newer
+signed version on every startup and, if one's found, asks before
+downloading, installing and relaunching — no manual reinstall needed for
+routine updates. A local build you made yourself with `npm run build`
+doesn't have the signing keys CI uses and won't produce (or check for)
+updates this way.
+
 ## NAS sync
 
 By default this app is single-device, no accounts — same as the browser
@@ -84,14 +93,21 @@ library, this device's modules are merged into it** (matched by name +
 maker, same as "import manuals from folder" above) rather than one side
 winning outright — a module only on this device gets added, and a manual
 you'd only ever attached locally gets folded into the shared copy of that
-module. Nothing on the NAS side is ever removed or overwritten. Patches
-are the one exception: if the NAS already has patches under this
-username, those stay authoritative and this device's local-only patches
-aren't merged in, since (unlike a module's name+maker) a patch's id is
-just this device's own counter and has no reliable identity to match on
-across two independently-used devices. **Deactivate** just stops using
-the shared files — it never deletes them, and reverts this device to its
-own local storage.
+module. If the NAS already has patches under this username too — from a
+previous activation, possibly on a different device — those are unioned
+with this device's patches the same way a regular sync reconciles them
+(whichever side has the more recent edit wins per patch), so reconnecting
+after working locally for a while never silently discards what you made
+in the meantime. Nothing on the NAS side is ever removed or overwritten
+by this merge. Before trusting anything it just read from the NAS as a
+basis for that merge, activation checks that the read actually looks
+complete (e.g. it still contains the patches this device previously
+synced there) — a flaky or momentarily-disconnected network share can
+otherwise look like a successful read while actually reflecting stale or
+missing data, which used to be able to silently drop patches on
+reconnect. A read that looks implausible is refused rather than merged
+against. **Deactivate** just stops using the shared files — it never
+deletes them, and reverts this device to its own local storage.
 
 Manuals and media load through a separate, narrower permission than the
 patches/modules themselves — clicking a manual opens it in its own small
@@ -118,11 +134,14 @@ copy by the time you're back online — you get a prompt for each one,
 since silently deleting it there too would be irreversible for whoever
 else can see that shared copy.
 
-CI (`.github/workflows/build-desktop-macos.yml`) builds macOS on every
-push to `main`, and adds Windows (`.msi` + `.exe`) and Linux (`.deb` +
-`.AppImage`) builds whenever that run also cuts a
-[Release](../../../releases) — a tag push, or a manual
-**Actions → Build desktop app → Run workflow**.
+CI (`.github/workflows/build-desktop-macos.yml`) builds macOS as a plain
+compile check on every push to `main` (no release). A manual
+**Actions → Build desktop app → Run workflow** defaults to macOS only too
+— pick `all` under **platforms** to cut a full release with Windows
+(`.msi` + `.exe`) and Linux (`.deb` + `.AppImage`) in the same run, or
+`winlinux-only` to add them to an existing macOS-only release afterward
+(needs that release's tag and run ID, see the workflow file) once it's
+been checked out. A tag push always builds and releases all three.
 
 ## Troubleshooting: macOS says the app is damaged
 

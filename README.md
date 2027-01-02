@@ -27,7 +27,8 @@ This app was created with the help of Claude (Anthropic). I myself have only fun
 - **Notes** — freetext notes per patch
 - **Media** — attach photos and audio recordings to patches
 - **Manuals** — upload PDF manuals per module (shared across all users)
-- **Community modules** — browse and import module definitions shared by other users, in every version (browser, desktop, self-hosted); export your own as JSON from the export tab to contribute one back (see [below](#community-modules))
+- **Community modules** — browse and import module definitions shared by other users, in every version (browser, desktop, self-hosted); export your own as JSON from the import/export tab to contribute one back (see [below](#community-modules))
+- **ModularGrid rack import** — desktop app only: paste a link to a public rack (best-effort — ModularGrid has no official API) or its own Data Sheet CSV export, and build a patch from it with modules placed like the real rack (see [below](#modulargrid-rack-import))
 - **AI module draft** — bring your own Anthropic API key and have a Claude model research a real module's ports and parameters, pre-filling the add-module form (see [below](#ai-module-draft))
 - **PDF export** — print-ready patch documentation (canvas + parameters + connections)
 - **Global module search** — find which patches use a specific module (Cmd+F)
@@ -79,7 +80,15 @@ Browse and import module definitions shared by other PATCH.doc users, from the m
 
 ![Community modules browser](docs/screenshot_community-modules.png)
 
-The shared library lives in its own repo, [patchdoc-modules](https://github.com/hendrik-haehner/patchdoc-modules) — export any of your own modules as JSON from the **export** tab to contribute one back.
+The shared library lives in its own repo, [patchdoc-modules](https://github.com/hendrik-haehner/patchdoc-modules) — export any of your own modules as JSON from the **import/export** tab to contribute one back.
+
+---
+
+## ModularGrid rack import
+
+Desktop app only, from the **import/export** tab: paste a link to a public [ModularGrid](https://modulargrid.net) rack and build a patch from it automatically. ModularGrid has no official API, so this is best-effort — it tries a community-documented `.json` export first (reportedly gated behind a paid account, so it won't work for every rack), then falls back to scanning the page itself. If neither works, open the rack's **Data Sheet** view instead, export its CSV, and paste or load that — no link or network access needed, and it always works.
+
+Modules already in your library (matched by name) are placed on a new patch using the rack's real row/position layout, then compacted to fit their actual on-screen panel sizes. Modules ModularGrid knows about but your library doesn't are never added automatically — they're listed in a popup instead, where you can either add them as new modules or, if one's just a naming difference from something you already have (a clone, different capitalization, ...), match it to that existing module instead.
 
 ---
 
@@ -107,15 +116,15 @@ Start from either built-in theme with **von Dunkel/Hell übernehmen**, then adju
 
 **[Try it in your browser](https://hendrik-haehner.github.io/patch.doc/)** — no install, no login. Runs entirely client-side and saves to that browser's local storage only: one device, no sync, no accounts, and no photo/audio/manual uploads (those need a server or real filesystem access to store files). Good for trying it out or for casual single-device use.
 
-**Desktop app (macOS/Windows/Linux)** — see [`desktop/`](desktop/) — a native window around the same browser-version app, built with [Tauri](https://tauri.app). Single-device/no-accounts by default like the browser version, but photo and manual/PDF uploads *do* work here, saved to real files on your disk instead of being disabled — and if you also run the self-hosted server, [NAS sync](desktop/README.md#nas-sync) can point this app at that server's `/data` folder (mounted as a network share) for real cross-device sync, no server changes needed. A macOS build is produced automatically by CI on every push to `main` (**Actions → Build desktop app**, download the `patchdoc-macos` artifact) — Windows and Linux only build on an actual release (see below), or build any of the three yourself with [`desktop/README.md`](desktop/README.md).
+**Desktop app (macOS/Windows/Linux)** — see [`desktop/`](desktop/) — a native window around the same browser-version app, built with [Tauri](https://tauri.app). Single-device/no-accounts by default like the browser version, but photo and manual/PDF uploads *do* work here, saved to real files on your disk instead of being disabled — and if you also run the self-hosted server, [NAS sync](desktop/README.md#nas-sync) can point this app at that server's `/data` folder (mounted as a network share) for real cross-device sync, no server changes needed. A macOS build is produced automatically by CI as a compile check on every push to `main` (**Actions → Build desktop app**, download the `patchdoc-macos` artifact) — no release is cut for this.
 
-To get a downloadable installer as a [GitHub Release](../../releases) instead of a CI artifact — no GitHub login needed to download, and this is also the only way to get **Windows** and **Linux** builds — go to **Actions → Build desktop app → Run workflow** (leave the version field empty to auto-bump the last release's patch version) or push a version tag yourself (`git tag v1.2.0 && git push origin v1.2.0`). Either way, macOS (`.dmg`), Windows (`.msi`/`.exe`) and Linux (`.deb`/`.AppImage`) builds all get attached to the same Release.
+To get a downloadable installer as a [GitHub Release](../../releases) instead of a CI artifact — no GitHub login needed to download — go to **Actions → Build desktop app → Run workflow** (leave the version field empty to auto-bump the last release's patch version) or push a version tag yourself (`git tag v1.2.0 && git push origin v1.2.0`). A manual run defaults to a **macOS-only** release under **platforms**; pick **all** there for macOS, Windows (`.msi`/`.exe`) and Linux (`.deb`/`.AppImage`) together, or run it again later with **winlinux-only** to add those two to an existing macOS-only release. A version tag always builds and releases all three. Or build any of the three yourself with [`desktop/README.md`](desktop/README.md).
 
 None of the builds are signed with a paid developer certificate, so macOS and Windows will warn on first launch — macOS may refuse to open it from `/Applications` ("PATCH.doc is damaged and can't be opened"), Windows SmartScreen may show "Windows protected your PC". Neither app is actually unsafe, just unsigned: the `.dmg` includes a README with the one-line macOS fix (`xattr -cr /Applications/PATCH.doc.app`, also covered in [`desktop/README.md`](desktop/README.md#troubleshooting-macos-says-the-app-is-damaged)), and on Windows it's just **More info → Run anyway** in the SmartScreen dialog. Linux has no such warning, but the `.AppImage` needs `chmod +x` before it'll run (see [`desktop/README.md`](desktop/README.md#troubleshooting-appimage-wont-launch)).
 
 **Self-host with Docker** (below) — everything above plus multi-user accounts, server-side file storage, and a shared module/manual library across users, all on your own hardware. This is the full version.
 
-Patches made in the browser or desktop version can be moved into a self-hosted instance later: **export → full backup**, then **export → import** in your self-hosted one. Note that only the patch/module/parameter data travels this way — media and manual files uploaded in the desktop app stay on that machine's disk and aren't included in the export.
+Patches made in the browser or desktop version can be moved into a self-hosted instance later: **import/export → full backup**, then **import/export → load file** in your self-hosted one. Note that only the patch/module/parameter data travels this way — media and manual files uploaded in the desktop app stay on that machine's disk and aren't included in the export.
 
 ---
 

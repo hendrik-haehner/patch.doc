@@ -16,58 +16,31 @@ data that lives on your own hardware instead of just one browser tab.
 - Docker and Docker Compose
 - ~100 MB disk space for the image, plus space for your data
 
-## 1. Clone the repository
+## Get it running
 
-```bash
-git clone https://github.com/hendrik-haehner/patch.doc.git
-cd patch.doc
-```
+Two ways to do this — see [README.md](README.md#installation) for the full
+steps of either:
 
-## 2. Configure `docker-compose.yml`
+- **Prebuilt image** (recommended, no git/SSH needed — easiest if you're
+  running this through a NAS's own Docker GUI, e.g. Synology Container
+  Manager): point a `docker-compose.yml` at `ghcr.io/hendrik-haehner/patch.doc:latest`.
+- **Clone and build locally**:
+  ```bash
+  git clone https://github.com/hendrik-haehner/patch.doc.git
+  cd patch.doc
+  ```
+  then edit `docker-compose.yml` for your data path and users, and
+  `docker compose build && docker compose up -d`.
 
-Edit `docker-compose.yml` to set your data path and users:
-
-```yaml
-services:
-  patchdoc:
-    build: .
-    ports:
-      - "3000:3000"
-    volumes:
-      - /your/data/path:/data
-    restart: unless-stopped
-    environment:
-      - PORT=3000
-      - DATA_DIR=/data
-      - SESSION_SECRET=change-this-to-a-random-string
-      - PATCHDOC_USERS=alice:password1,bob:password2
-```
-
-**`PATCHDOC_USERS`** — comma-separated list of `username:password` pairs. The first user is automatically admin.
-
-**`SESSION_SECRET`** — any long random string, used to sign session cookies. Change this before deploying — don't commit your real value to git.
-
-## 3. Build and start
-
-```bash
-docker compose build
-docker compose up -d
-```
-
-## 4. Open in browser
-
-```
-http://localhost:3000
-```
-
-Or replace `localhost` with your server's IP or hostname.
+Either way, open `http://localhost:3000` (or your server's IP/hostname) once
+it's running.
 
 ---
 
 Once you're up and running, importing your patches from the browser version is
-straightforward: in the browser version, go to **export → full backup** to
-download a JSON file, then in your self-hosted instance go to **export →
-import** and load that file back in.
+straightforward: in the browser version, go to **import/export → full backup**
+to download a JSON file, then in your self-hosted instance go to
+**import/export → load file** and load that file back in.
 
 See [README.md](README.md) for the full feature list, data layout, updating,
 and reverse-proxy setup for HTTPS.

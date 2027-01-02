@@ -11,8 +11,8 @@ Module dürfen breiter und höher werden als das Original.
 ## Grundprinzip
 
 Das Panel ist ein **Raster aus Zellen**, keine freie mm-Positionierung.
-Eine Zelle ist 50 × 50 px — derselbe Wert, den das bestehende Knob-Grid
-schon nutzt (`--pm-cell-w`).
+Eine Zelle ist 50 × 44 px (Breite × Höhe) — die Breite ist derselbe Wert,
+den das bestehende Knob-Grid schon nutzt (`--pm-cell-w`).
 
 Das Feld `panel` ist **optional**. Fehlt es, rendert das Modul exakt wie
 bisher. Die vorhandene Modulbibliothek bleibt dadurch unangetastet, es
